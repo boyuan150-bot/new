@@ -1,0 +1,38 @@
+{
+  "source_sha256": "d1513ec63b385506f7cfce9f2c5caa9fe99e7ba4e8c3fa264b3aaf0f849ed32d",
+  "rows": 45211,
+  "raw_columns": 17,
+  "subscribed": 5289,
+  "not_subscribed": 39922,
+  "conversion_rate": 0.11698480458295547,
+  "null_cells": 0,
+  "exact_duplicates": 0,
+  "sql_python_crosscheck": "PASS",
+  "sql_engine": "SQLite",
+  "subset_checks": [
+    {
+      "scope": "all",
+      "sample_records": 45211,
+      "subscribed": 5289,
+      "rate": 0.11698480458295547
+    },
+    {
+      "scope": "cellular",
+      "sample_records": 29285,
+      "subscribed": 4369,
+      "rate": 0.14918900460986853
+    },
+    {
+      "scope": "student",
+      "sample_records": 938,
+      "subscribed": 269,
+      "rate": 0.2867803837953092
+    },
+    {
+      "scope": "empty",
+      "sample_records": 0,
+      "subscribed": 0,
+      "rate": null
+    }
+  ]
+}
