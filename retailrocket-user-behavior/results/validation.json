@@ -1,0 +1,50 @@
+{
+  "checks": [
+    {
+      "metric": "D1 retained",
+      "python": 38775,
+      "sqlite": 38775,
+      "pass": true
+    },
+    {
+      "metric": "D7 retained",
+      "python": 7607,
+      "sqlite": 7607,
+      "pass": true
+    },
+    {
+      "metric": "D30 retained",
+      "python": 1795,
+      "sqlite": 1795,
+      "pass": true
+    },
+    {
+      "metric": "7d same-item funnel",
+      "python": [
+        2039461,
+        43090,
+        15507
+      ],
+      "sqlite": [
+        2039461,
+        43090,
+        15507
+      ],
+      "pass": true
+    }
+  ],
+  "all_pass": true,
+  "eligible_landmark_visitors": 1003729,
+  "first_week_observation_days": [
+    0,
+    6
+  ],
+  "future_outcome_days": [
+    7,
+    36
+  ],
+  "temporal_split_first_seen_day": "2015-06-26",
+  "exact_duplicates_do_not_change_user_timestamp_pairs": true,
+  "first_source_week_excluded_from_landmarks": true,
+  "elapsed_seconds": 333.4
+}

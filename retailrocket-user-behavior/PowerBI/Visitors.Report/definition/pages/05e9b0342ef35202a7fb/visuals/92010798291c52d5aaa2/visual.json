@@ -1,0 +1,84 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.1.0/schema.json",
+  "name": "92010798291c52d5aaa2",
+  "position": {
+    "x": 30,
+    "y": 25,
+    "width": 596,
+    "height": 660,
+    "z": 55,
+    "tabOrder": 55
+  },
+  "visual": {
+    "visualType": "tableEx",
+    "query": {
+      "queryState": {
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "同商品七天漏斗"
+                    }
+                  },
+                  "Property": "阶段"
+                }
+              },
+              "queryRef": "同商品七天漏斗.阶段"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "同商品七天漏斗"
+                    }
+                  },
+                  "Property": "访客商品对数"
+                }
+              },
+              "queryRef": "同商品七天漏斗.访客商品对数"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "同商品七天漏斗"
+                    }
+                  },
+                  "Property": "占浏览入口"
+                }
+              },
+              "queryRef": "同商品七天漏斗.占浏览入口"
+            }
+          ]
+        }
+      }
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'同访客、同商品的七天有序转化'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

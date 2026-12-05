@@ -1,0 +1,4 @@
+﻿session_type,sessions,visitors,median_events,p90_events,median_items,median_observed_seconds
+browse_only,1715386,1383650,1.0,2.0,1.0,0.0
+cart_no_purchase,31992,29026,3.0,9.0,1.0,172.276
+purchase_observed,14297,11719,4.0,18.0,1.0,702.259

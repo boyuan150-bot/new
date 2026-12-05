@@ -1,0 +1,7 @@
+data/raw/*
+!data/raw/provenance.json
+*.sqlite*
+__pycache__/
+.venv/
+.pbi/
+.env

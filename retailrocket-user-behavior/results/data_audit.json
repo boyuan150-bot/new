@@ -1,0 +1,19 @@
+{
+  "raw_rows": 2756101,
+  "clean_rows": 2755641,
+  "exact_duplicates_removed": 460,
+  "raw_event_counts": {
+    "view": 2664312,
+    "addtocart": 69332,
+    "transaction": 22457
+  },
+  "visitors": 1407580,
+  "items": 235061,
+  "transaction_ids": 17672,
+  "transaction_rows": 22457,
+  "purchase_without_transaction_id": 0,
+  "min_timestamp_utc": "2015-05-03 03:00:04.384000+00:00",
+  "max_timestamp_utc": "2015-09-18 02:59:47.788000+00:00",
+  "last_complete_date": "2015-09-17",
+  "sha256": "3745aa83238b1e6d44d8fda209807899f420084398f94ddf745f3cbcfecbf9e7"
+}

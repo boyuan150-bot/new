@@ -1,0 +1,92 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.1.0/schema.json",
+  "name": "ed0e577965af5b28a9a3",
+  "position": {
+    "x": 649,
+    "y": 25,
+    "width": 600,
+    "height": 660,
+    "z": 674,
+    "tabOrder": 674
+  },
+  "visual": {
+    "visualType": "clusteredColumnChart",
+    "query": {
+      "queryState": {
+        "Category": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "精确日留存"
+                    }
+                  },
+                  "Property": "距首次观察天数"
+                }
+              },
+              "queryRef": "精确日留存.距首次观察天数"
+            }
+          ]
+        },
+        "Y": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "精确日留存"
+                    }
+                  },
+                  "Property": "当日留存率"
+                }
+              },
+              "queryRef": "精确日留存.当日留存率"
+            }
+          ]
+        }
+      },
+      "sortDefinition": {
+        "sort": [
+          {
+            "field": {
+              "Column": {
+                "Expression": {
+                  "SourceRef": {
+                    "Entity": "精确日留存"
+                  }
+                },
+                "Property": "距首次观察天数"
+              }
+            },
+            "direction": "Ascending"
+          }
+        ]
+      }
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'首次观察后的第 1、7、30 天回访'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}
