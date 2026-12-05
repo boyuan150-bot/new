@@ -2,11 +2,11 @@
 from pathlib import Path
 import json
 import platform
-import sqlite3
 import numpy as np
 import pandas as pd
 import scipy
 import matplotlib
+import pymysql
 from analyze import DAY, OUT, save
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -43,7 +43,7 @@ def main():
     assert base.returned_visitors.tolist()==zero.returned_visitors.tolist()
     assert base.eligible_visitors.tolist()==zero.eligible_visitors.tolist()
     meta={'python':platform.python_version(),'pandas':pd.__version__,'numpy':np.__version__,
-          'scipy':scipy.__version__,'matplotlib':matplotlib.__version__,'sqlite':sqlite3.sqlite_version,
+          'scipy':scipy.__version__,'matplotlib':matplotlib.__version__,'pymysql':pymysql.__version__,
           'timezone_baseline_matches_main_analysis':True}
     (OUT/'runtime_and_sensitivity_validation.json').write_text(json.dumps(meta,indent=2),encoding='utf-8')
     print(json.dumps({'timezone':records,'validation':meta},ensure_ascii=False))

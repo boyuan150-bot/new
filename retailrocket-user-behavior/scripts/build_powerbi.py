@@ -74,9 +74,17 @@ adj = "加购与回访"
 records = []
 for r in rows("cart_association_standardized"):
     if r["outcome"] == "return30":
-        records.append((period[r["era"]], float(r["crude_cart"])-float(r["crude_no_cart"]), r["standardized_gap"]))
-table(adj, [("时期", T), ("粗差值", D), ("调整后差值", D)], records,
-      [(n, f"100 * SELECTEDVALUE('{adj}'[{c}])", '0.00') for n, c in [("原始差距", "粗差值"), ("标准化差距", "调整后差值")]])
+        records.append((period[r["era"]], float(r["crude_cart"])-float(r["crude_no_cart"]),
+                        float(r["standardized_gap"]), float(r["standardized_gap_ci_low"]),
+                        float(r["standardized_gap_ci_high"]), float(r["standardized_rr"]),
+                        float(r["standardized_rr_ci_low"]), float(r["standardized_rr_ci_high"])))
+table(adj, [("时期", T), ("粗差值", D), ("调整后差值", D), ("调整后下界", D), ("调整后上界", D),
+            ("标准化风险比", D), ("风险比下界", D), ("风险比上界", D)], records,
+      [(n, f"100 * SELECTEDVALUE('{adj}'[{c}])", '0.00') for n, c in
+           [("原始差距", "粗差值"), ("标准化差距", "调整后差值"),
+            ("标准化差距下界", "调整后下界"), ("标准化差距上界", "调整后上界")]] +
+      [(n, f"SELECTEDVALUE('{adj}'[{c}])", '0.00') for n, c in
+           [("标准化风险比", "标准化风险比"), ("风险比下界", "风险比下界"), ("风险比上界", "风险比上界")]])
 habit = "沉默观察"
 table(habit, [("观察日", T), ("距上次访问天数", T), ("样本数", I), ("沉默人数", I)],
       [(r["cutoff"], r["group"].replace("8-14","08–14").replace("1-2","01–02").replace("3-4","03–04").replace("5-7","05–07"), r["visitors"], r["inactive_next30"])
@@ -139,7 +147,8 @@ visual(p,"选择访客时期","slicer",seg,{"Values":["时期"]},(30,20,220,675)
 for i, m in enumerate(["随后30天回访率","随后30天购买率"]):
     chart(p,m,"clusteredBarChart",seg,"首周行为",[m],(275,20+345*i,975,320))
 p = page("04 加购与回访")
-chart(p,"加购组比未加购组高出多少个百分点？按首周活跃天数、浏览次数标准化","clusteredColumnChart",adj,"时期",["原始差距","标准化差距"],(30,30,1220,660))
+chart(p,"加购组比未加购组高出多少个百分点？按首周活跃天数、浏览次数标准化","clusteredColumnChart",adj,"时期",["原始差距","标准化差距"],(30,20,1220,320))
+chart(p,"标准化风险比（访客级 bootstrap 95% 区间）","clusteredColumnChart",adj,"时期",["标准化风险比","风险比下界","风险比上界"],(30,360,1220,320))
 p = page("05 沉默预警")
 visual(p,"选择观察日","slicer",habit,{"Values":["观察日"]},(30,20,230,670))
 chart(p,"距上次访问越久，随后 30 天无回访的比例如何变化？","clusteredColumnChart",habit,"距上次访问天数",["随后30天无回访率"],(280,20,970,670))

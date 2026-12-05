@@ -1,0 +1,118 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.1.0/schema.json",
+  "name": "a81520ae249450799e94",
+  "position": {
+    "x": 30,
+    "y": 360,
+    "width": 1220,
+    "height": 320,
+    "z": 390,
+    "tabOrder": 390
+  },
+  "visual": {
+    "visualType": "clusteredColumnChart",
+    "query": {
+      "queryState": {
+        "Category": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "加购与回访"
+                    }
+                  },
+                  "Property": "时期"
+                }
+              },
+              "queryRef": "加购与回访.时期"
+            }
+          ]
+        },
+        "Y": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "加购与回访"
+                    }
+                  },
+                  "Property": "标准化风险比"
+                }
+              },
+              "queryRef": "加购与回访.标准化风险比"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "加购与回访"
+                    }
+                  },
+                  "Property": "风险比下界"
+                }
+              },
+              "queryRef": "加购与回访.风险比下界"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "加购与回访"
+                    }
+                  },
+                  "Property": "风险比上界"
+                }
+              },
+              "queryRef": "加购与回访.风险比上界"
+            }
+          ]
+        }
+      },
+      "sortDefinition": {
+        "sort": [
+          {
+            "field": {
+              "Column": {
+                "Expression": {
+                  "SourceRef": {
+                    "Entity": "加购与回访"
+                  }
+                },
+                "Property": "时期"
+              }
+            },
+            "direction": "Ascending"
+          }
+        ]
+      }
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'标准化风险比（访客级 bootstrap 95% 区间）'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

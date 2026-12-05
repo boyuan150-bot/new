@@ -223,6 +223,36 @@
             "dataType": "double",
             "sourceColumn": "调整后差值",
             "summarizeBy": "none"
+          },
+          {
+            "name": "调整后下界",
+            "dataType": "double",
+            "sourceColumn": "调整后下界",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "调整后上界",
+            "dataType": "double",
+            "sourceColumn": "调整后上界",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "标准化风险比",
+            "dataType": "double",
+            "sourceColumn": "标准化风险比",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "风险比下界",
+            "dataType": "double",
+            "sourceColumn": "风险比下界",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "风险比上界",
+            "dataType": "double",
+            "sourceColumn": "风险比上界",
+            "summarizeBy": "none"
           }
         ],
         "measures": [
@@ -235,6 +265,31 @@
             "name": "标准化差距",
             "expression": "100 * SELECTEDVALUE('加购与回访'[调整后差值])",
             "formatString": "0.00"
+          },
+          {
+            "name": "标准化差距下界",
+            "expression": "100 * SELECTEDVALUE('加购与回访'[调整后下界])",
+            "formatString": "0.00"
+          },
+          {
+            "name": "标准化差距上界",
+            "expression": "100 * SELECTEDVALUE('加购与回访'[调整后上界])",
+            "formatString": "0.00"
+          },
+          {
+            "name": "标准化风险比",
+            "expression": "SELECTEDVALUE('加购与回访'[标准化风险比])",
+            "formatString": "0.00"
+          },
+          {
+            "name": "风险比下界",
+            "expression": "SELECTEDVALUE('加购与回访'[风险比下界])",
+            "formatString": "0.00"
+          },
+          {
+            "name": "风险比上界",
+            "expression": "SELECTEDVALUE('加购与回访'[风险比上界])",
+            "formatString": "0.00"
           }
         ],
         "partitions": [
@@ -243,7 +298,7 @@
             "mode": "import",
             "source": {
               "type": "m",
-              "expression": "#table(type table [时期=text,粗差值=number,调整后差值=number], {{\"前期\",0.048800756884954305,0.009477125496149569},\n{\"后期\",0.04360364548436219,0.010076311952470038}})"
+              "expression": "#table(type table [时期=text,粗差值=number,调整后差值=number,调整后下界=number,调整后上界=number,标准化风险比=number,风险比下界=number,风险比上界=number], {{\"前期\",0.048800756884954305,0.009477125496149569,0.003734531804065145,0.01572893350380778,1.186955031585663,1.073339227774588,1.3114893117307087},\n{\"后期\",0.04360364548436219,0.010076311952470038,0.004835544986206633,0.015536943272597564,1.2567683798328035,1.1228318522479594,1.3970831086870694}})"
             }
           }
         ]

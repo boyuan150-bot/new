@@ -5,3 +5,7 @@ __pycache__/
 .venv/
 .pbi/
 .env
+
+# per-visitor intermediate tables (large, reproducible via analyze*.py)
+results/visitor_landmark_profiles.csv
+results/established_visitor_snapshots.csv

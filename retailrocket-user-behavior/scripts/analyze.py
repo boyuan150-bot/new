@@ -5,9 +5,11 @@ Run from any directory: python scripts/analyze.py
 from pathlib import Path
 import hashlib
 import json
-import sqlite3
+import os
 import sys
 import time
+
+import pymysql
 
 import numpy as np
 import pandas as pd
@@ -22,6 +24,34 @@ OUT = ROOT / 'results'
 ASSETS = ROOT / 'assets'
 DAY = 86400000
 SEED = 20261204
+
+MYSQL_DB = os.environ.get('MYSQL_DATABASE', 'retailrocket')
+MYSQL_HOST = os.environ.get('MYSQL_HOST', '127.0.0.1')
+MYSQL_PORT = int(os.environ.get('MYSQL_PORT', '3306'))
+MYSQL_USER = os.environ.get('MYSQL_USER', 'root')
+MYSQL_PASSWORD = os.environ.get('MYSQL_PASSWORD', '')
+
+
+def _mysql_connect(database=None):
+    return pymysql.connect(host=MYSQL_HOST, port=MYSQL_PORT, user=MYSQL_USER,
+                           password=MYSQL_PASSWORD, database=database,
+                           charset='utf8mb4', autocommit=True)
+
+
+def _mysql_bulk(cur, table, df, cols, chunksize=50000):
+    """Bulk-load via explicit multi-row INSERT (fast; avoids per-row round trips)."""
+    arr = df[cols].to_numpy()
+    row_ph = '(' + ','.join(['%s'] * len(cols)) + ')'
+    prefix = f"INSERT INTO {table} ({','.join(cols)}) VALUES "
+    for i in range(0, len(arr), chunksize):
+        chunk = arr[i:i + chunksize]
+        cur.execute(prefix + ','.join([row_ph] * len(chunk)), chunk.ravel().tolist())
+
+
+def _mysql_query(cur, sql):
+    cur.execute(sql)
+    cols = [d[0] for d in cur.description]
+    return pd.DataFrame(cur.fetchall(), columns=cols)
 
 
 def save(frame, name):
@@ -94,9 +124,11 @@ def profile_summaries(features, era=None):
         visitors=('visitorid', 'size'), avg_events_7=('events_7', 'mean'),
         avg_active_days_7=('active_days_7', 'mean'),
         returns_30=('return_30', 'sum'), purchases_next30=('purchase_next30', 'sum'),
+        return_no_purchase_next30=('return_no_purchase_next30', 'sum'),
         inactive_7=('inactive_7', 'sum'), inactive_14=('inactive_14', 'sum'),
         inactive_30=('inactive_30', 'sum')).reset_index()
-    for k in ['returns_30', 'purchases_next30', 'inactive_7', 'inactive_14', 'inactive_30']:
+    for k in ['returns_30', 'purchases_next30', 'return_no_purchase_next30',
+              'inactive_7', 'inactive_14', 'inactive_30']:
         p[k+'_rate'] = p[k]/p.visitors
     ci = [wilson(r.returns_30, r.visitors) for r in p.itertuples()]
     p['return30_ci_low'] = [c[0] for c in ci]
@@ -104,46 +136,180 @@ def profile_summaries(features, era=None):
     return p
 
 
-def balanced_comparison(features):
-    """Exploratory association: cart use vs no cart, within observed engagement.
-
-    Exclude first-week buyers. Common support requires >=30 in each group.
-    This does NOT remove all confounding and is not a treatment effect.
-    """
+def _cart_prep(features):
+    """Non-buyers with a cart indicator and the covariate bins used for stratification."""
     f = features[features.purchases_7.eq(0)].copy()
     f['cart_user'] = f.carts_7.gt(0).astype(int)
     f['active_bin'] = pd.cut(f.active_days_7, [0,1,2,7], labels=['1','2','3-7'])
     f['view_bin'] = pd.cut(f.views_7, [-1,1,4,9,np.inf], labels=['0-1','2-4','5-9','10+'])
-    strata = f.groupby(['era','active_bin','view_bin','cart_user'], observed=True).agg(
-        visitors=('visitorid','size'), returned=('return_30','sum'),
-        bought=('purchase_next30','sum')).reset_index()
-    save(strata, 'cart_association_strata')
+    return f
+
+
+def _strata_agg(g):
+    """Aggregate visitors, returns and purchases per era x covariate stratum x cart group."""
+    return g.groupby(['era','active_bin','view_bin','cart_user'], observed=True).agg(
+        n=('return_30','size'), y_ret=('return_30','sum'),
+        y_buy=('purchase_next30','sum')).reset_index()
+
+
+def _standardized_estimate(strata):
+    """Crude and direct-standardized rates from an aggregated strata table.
+
+    Direct standardization weights each common-support stratum (>=30 visitors in
+    both cart groups) by its total (cart+no-cart) visitor count within the era.
+    Point estimates only; uncertainty comes from the visitor-level bootstrap.
+    """
+    rows = []
+    for era, s in strata.groupby('era'):
+        n = s.pivot_table(index=['active_bin','view_bin'], columns='cart_user',
+                          values='n', observed=True).reindex(columns=[0,1]).fillna(0)
+        support = n[(n[0]>=30)&(n[1]>=30)]
+        total = float(support.sum().sum())
+        weights = support.sum(axis=1)/total if total else support.sum(axis=1)
+        no_cart = s[s.cart_user.eq(0)]
+        cart = s[s.cart_user.eq(1)]
+        n0, n1 = int(no_cart.n.sum()), int(cart.n.sum())
+        for outcome, ycol in [('return30','y_ret'), ('purchase30','y_buy')]:
+            y = s.pivot_table(index=['active_bin','view_bin'], columns='cart_user',
+                              values=ycol, observed=True).reindex(columns=[0,1]).fillna(0)
+            crude0 = float(no_cart[ycol].sum()/n0) if n0 else np.nan
+            crude1 = float(cart[ycol].sum()/n1) if n1 else np.nan
+            if len(support):
+                rates = y.reindex(support.index)/support
+                std0 = float((weights*rates[0]).sum())
+                std1 = float((weights*rates[1]).sum())
+            else:
+                std0 = std1 = np.nan
+            rows.append({'era': era, 'outcome': outcome,
+                         'no_cart_visitors': n0, 'cart_visitors': n1,
+                         'crude_no_cart': crude0, 'crude_cart': crude1,
+                         'standardized_no_cart': std0, 'standardized_cart': std1,
+                         'common_support_strata': int(len(support)),
+                         'common_support_visitors': int(total),
+                         'support_fraction': total/(n0+n1) if (n0+n1) else np.nan})
+    return pd.DataFrame(rows)
+
+
+def _std_from_mat(eras, era_cell, nmat, ymat_ret, ymat_buy):
+    """Standardized gap and RR per era x outcome from numpy stratum-count matrices."""
+    rows = []
+    for e_i, era in enumerate(eras):
+        cells = np.where(era_cell == e_i)[0]
+        n0 = nmat[cells, 0]
+        n1 = nmat[cells, 1]
+        support = (n0 >= 30) & (n1 >= 30)
+        tot = float((n0[support] + n1[support]).sum())
+        if tot == 0:
+            for outcome in ['return30', 'purchase30']:
+                rows.append((era, outcome, np.nan, np.nan))
+            continue
+        w = (n0[support] + n1[support]) / tot
+        for outcome, ymat in [('return30', ymat_ret), ('purchase30', ymat_buy)]:
+            y0 = ymat[cells, 0][support]
+            y1 = ymat[cells, 1][support]
+            std0 = float((w * y0 / n0[support]).sum())
+            std1 = float((w * y1 / n1[support]).sum())
+            rows.append((era, outcome, std1 - std0, std1 / std0 if std0 != 0 else np.nan))
+    return rows
+
+
+def _bootstrap_standardized(g, n_bootstrap, seed):
+    """Vectorized visitor-level bootstrap of the standardized gap and RR.
+
+    Encodes each visitor as a stratum id, resamples ids, and re-aggregates with
+    numpy bincount (far faster than per-replicate pandas groupby on ~1M rows).
+    """
+    ret = g.return_30.to_numpy(dtype=float)
+    buy = g.purchase_next30.to_numpy(dtype=float)
+    codes, strata_uniques = pd.factorize(list(zip(g.era, g.active_bin, g.view_bin, g.cart_user)), sort=False)
+    cell_codes, cell_uniques = pd.factorize(list(zip(g.era, g.active_bin, g.view_bin)), sort=False)
+    K = len(strata_uniques)
+    C = len(cell_uniques)
+    cell_lookup = {t: i for i, t in enumerate(cell_uniques)}
+    cell_s = np.array([cell_lookup[(u[0], u[1], u[2])] for u in strata_uniques], dtype=np.int64)
+    cart_s = np.array([u[3] for u in strata_uniques], dtype=np.int64)
+    cc = cell_s * 2 + cart_s
+    eras = sorted(set(u[0] for u in cell_uniques))
+    era_index = {e: i for i, e in enumerate(eras)}
+    era_cell = np.array([era_index[u[0]] for u in cell_uniques], dtype=np.int64)
+    n = len(g)
+    rng = np.random.default_rng(seed)
+    rows = []
+    for _ in range(n_bootstrap):
+        idx = rng.integers(0, n, n)
+        cnt = np.bincount(codes[idx], minlength=K).astype(float)
+        yret = np.bincount(codes[idx], weights=ret[idx], minlength=K)
+        ybuy = np.bincount(codes[idx], weights=buy[idx], minlength=K)
+        nmat = np.bincount(cc, weights=cnt, minlength=2 * C).reshape(C, 2)
+        ymat_ret = np.bincount(cc, weights=yret, minlength=2 * C).reshape(C, 2)
+        ymat_buy = np.bincount(cc, weights=ybuy, minlength=2 * C).reshape(C, 2)
+        rows.extend(_std_from_mat(eras, era_cell, nmat, ymat_ret, ymat_buy))
+    return pd.DataFrame(rows, columns=['era', 'outcome', 'standardized_gap', 'standardized_rr'])
+
+
+def covariate_balance(features):
+    """Standardized mean difference (SMD) of first-week covariates, crude vs standardized.
+
+    Crude SMD compares cart and no-cart users overall; standardized SMD reweights each
+    stratum by its common-support size, mirroring the direct standardization. Because the
+    strata are defined on active days and view volume, their standardized SMD collapses by
+    construction; event volume is not in the strata and retains residual imbalance.
+    """
+    f = _cart_prep(features)
     rows = []
     for era, sub in f.groupby('era'):
-        s = strata[strata.era.eq(era)]
-        counts = s.pivot_table(index=['active_bin','view_bin'], columns='cart_user', values='visitors', observed=True)
-        counts = counts.reindex(columns=[0,1]).fillna(0)
-        support = counts[(counts[0]>=30)&(counts[1]>=30)]
-        keys = support.reset_index()[['active_bin','view_bin']]
-        common = s.merge(keys, on=['active_bin','view_bin'])
-        total_support = float(support.sum().sum())
-        for outcome, col in [('return30','returned'), ('purchase30','bought')]:
-            rates = common.pivot_table(index=['active_bin','view_bin'],columns='cart_user',values=col, observed=True)/support
-            rates = rates.reindex(support.index)
-            weights = support.sum(axis=1)/total_support if total_support else support.sum(axis=1)
-            std0 = float((weights*rates[0]).sum()) if len(support) else np.nan
-            std1 = float((weights*rates[1]).sum()) if len(support) else np.nan
-            outcome_col = 'return_30' if outcome=='return30' else 'purchase_next30'
-            rows.append({'era': era, 'outcome': outcome,
-                         'no_cart_visitors': int(sub.cart_user.eq(0).sum()),
-                         'cart_visitors': int(sub.cart_user.eq(1).sum()),
-                         'crude_no_cart': sub.loc[sub.cart_user.eq(0),outcome_col].mean(),
-                         'crude_cart': sub.loc[sub.cart_user.eq(1),outcome_col].mean(),
-                         'standardized_no_cart':std0, 'standardized_cart':std1,
-                         'standardized_gap':std1-std0, 'common_support_strata':len(support),
-                         'common_support_visitors':int(total_support),
-                         'support_fraction': total_support/len(sub)})
+        for cov in ['active_days_7','views_7','events_7']:
+            x0 = sub.loc[sub.cart_user.eq(0), cov].astype(float)
+            x1 = sub.loc[sub.cart_user.eq(1), cov].astype(float)
+            denom = len(x0)+len(x1)-2
+            pooled = np.sqrt(((len(x0)-1)*x0.var()+(len(x1)-1)*x1.var())/denom) if denom > 0 else np.nan
+            crude_smd = (x1.mean()-x0.mean())/pooled if pd.notna(pooled) and pooled > 0 else np.nan
+            n = sub.groupby(['active_bin','view_bin','cart_user'], observed=True)[cov].size().reset_index(name='n')
+            m = sub.groupby(['active_bin','view_bin','cart_user'], observed=True)[cov].mean().reset_index()
+            mm = m.merge(n, on=['active_bin','view_bin','cart_user'])
+            piv_n = mm.pivot_table(index=['active_bin','view_bin'], columns='cart_user',
+                                   values='n', observed=True).reindex(columns=[0,1]).fillna(0)
+            support = piv_n[(piv_n[0]>=30)&(piv_n[1]>=30)]
+            total = float(support.sum().sum())
+            weights = support.sum(axis=1)/total if total else support.sum(axis=1)
+            piv_m = mm.pivot_table(index=['active_bin','view_bin'], columns='cart_user',
+                                   values=cov, observed=True).reindex(support.index)
+            std0 = float((weights*piv_m[0]).sum()) if len(support) else np.nan
+            std1 = float((weights*piv_m[1]).sum()) if len(support) else np.nan
+            rows.append({'era': era, 'covariate': cov,
+                         'cart_mean': float(x1.mean()), 'no_cart_mean': float(x0.mean()),
+                         'pooled_sd': float(pooled) if pd.notna(pooled) else np.nan,
+                         'crude_smd': float(crude_smd) if pd.notna(crude_smd) else np.nan,
+                         'standardized_cart_mean': std1, 'standardized_no_cart_mean': std0,
+                         'standardized_smd': (std1-std0)/pooled if pd.notna(pooled) and pooled > 0 else np.nan})
     return pd.DataFrame(rows)
+
+
+def balanced_comparison(features, n_bootstrap=1000, seed=SEED):
+    """Cart vs no-cart association with visitor-level bootstrap confidence intervals.
+
+    Excludes first-week buyers; common support requires >=30 visitors in each cart
+    group per stratum. Direct standardization removes only the listed covariate
+    imbalance (active days and view volume), so the standardized gap is a covariate-
+    adjusted association, not a causal treatment effect.
+    """
+    f = _cart_prep(features)
+    g = f[['era','active_bin','view_bin','cart_user','return_30','purchase_next30']]
+    strata = _strata_agg(g)
+    save(strata.rename(columns={'n':'visitors','y_ret':'returned','y_buy':'bought'}),
+         'cart_association_strata')
+    point = _standardized_estimate(strata)
+    point['crude_gap'] = point.crude_cart - point.crude_no_cart
+    point['standardized_gap'] = point.standardized_cart - point.standardized_no_cart
+    point['crude_rr'] = point.crude_cart / point.crude_no_cart
+    point['standardized_rr'] = point.standardized_cart / point.standardized_no_cart
+    boot = _bootstrap_standardized(g, n_bootstrap, seed)
+    for stat in ['standardized_gap','standardized_rr']:
+        lo = boot.groupby(['era','outcome'])[stat].quantile(.025).rename(stat+'_ci_low')
+        hi = boot.groupby(['era','outcome'])[stat].quantile(.975).rename(stat+'_ci_high')
+        point = point.merge(lo.reset_index(), on=['era','outcome'])
+        point = point.merge(hi.reset_index(), on=['era','outcome'])
+    return point
 
 
 def main():
@@ -153,8 +319,8 @@ def main():
     raw_path = ROOT / 'data/raw/events.csv'
     raw = pd.read_csv(raw_path, dtype={'timestamp':'int64','visitorid':'int32',
                                      'event':'category','itemid':'int32'})
-    expected_types = {'view','addtocart','transaction'}
-    assert set(raw.event.unique()) == expected_types
+    expected_types = ['view','addtocart','transaction']  # list, not set: deterministic column order below
+    assert set(raw.event.unique()) == set(expected_types)
     assert raw[['timestamp','visitorid','event','itemid']].notna().all().all()
     raw_counts = raw.event.value_counts().to_dict()
     duplicates = int(raw.duplicated().sum())
@@ -225,6 +391,17 @@ def main():
     # Same complete-follow-up population for the first-7-day feature analysis.
     # Exclude first source week to reduce the left boundary's existing-user mix.
     eligible_users = users[(users.first_day>=day_min+7)&(users.first_day+36<=end_day)].copy()
+    excluded = users[~users.visitorid.isin(eligible_users.visitorid)]
+    excl_left = excluded[excluded.first_day < day_min+7]
+    excl_right = excluded[excluded.first_day+36 > end_day]
+    excl_both = excluded[(excluded.first_day < day_min+7) & (excluded.first_day+36 > end_day)]
+    save(pd.DataFrame([{'total_visitors': int(len(users)),
+                        'landmark_eligible': int(len(eligible_users)),
+                        'excluded': int(len(excluded)),
+                        'excluded_left_boundary_only': int(len(excl_left)-len(excl_both)),
+                        'excluded_right_boundary_only': int(len(excl_right)-len(excl_both)),
+                        'excluded_both_boundaries': int(len(excl_both)),
+                        'excluded_fraction': float(len(excluded)/len(users))}]), 'followup_eligibility_audit')
     x = events.merge(eligible_users,on='visitorid',how='inner')
     x['age'] = x.day-x.first_day
     obs = x[x.age.between(0,6)].copy()
@@ -244,11 +421,27 @@ def main():
         f['inactive_'+str(horizon)] = (~f.first_return_age.le(6+horizon)).astype(int)
     future_buy = future[future.event.eq('transaction')].groupby('visitorid').size()
     f['purchase_next30'] = f.visitorid.isin(future_buy.index).astype(int)
+    f['return_no_purchase_next30'] = (f.return_30.eq(1) & f.purchase_next30.eq(0)).astype(int)
     middle_day = (int(f.first_day.min())+int(f.first_day.max()))//2
     f['era'] = np.where(f.first_day<=middle_day,'early','late')
     profiles = save(profile_summaries(f),'segment_profiles')
     replication = save(profile_summaries(f,era=True),'segment_temporal_replication')
     balanced = save(balanced_comparison(f),'cart_association_standardized')
+    balance = save(covariate_balance(f),'cart_association_balance')
+    # First-week activity of users excluded only by the 30-day follow-up window.
+    right_only = users[users.first_day.ge(day_min+7) & users.first_day.add(36).gt(end_day)]
+    xr = events.merge(right_only, on='visitorid', how='inner')
+    xr['age'] = xr.day - xr.first_day
+    fr = xr[xr.age.between(0,6)].groupby('visitorid').agg(
+        views_7=('event', lambda s: int((s == 'view').sum())),
+        events_7=('event', 'size'), active_days_7=('day', 'nunique'))
+    save(pd.DataFrame([
+        {'group': 'included', 'visitors': int(len(f)),
+         'mean_views_7': float(f.views_7.mean()), 'mean_events_7': float(f.events_7.mean()),
+         'mean_active_days_7': float(f.active_days_7.mean())},
+        {'group': 'excluded_right_boundary_only', 'visitors': int(len(fr)),
+         'mean_views_7': float(fr.views_7.mean()), 'mean_events_7': float(fr.events_7.mean()),
+         'mean_active_days_7': float(fr.active_days_7.mean())}]), 'followup_exclusion_comparison')
     # Return-time curve, users already have the full 30-day observation horizon.
     return_curve=[]
     for seg, sub in f.groupby('segment'):
@@ -260,40 +453,56 @@ def main():
     # Landmark fields are the only allowable predictors; future outcomes stay separate.
     save(f, 'visitor_landmark_profiles')
     print('Built retention, first-week segments and temporal replication', flush=True)
-    # SQLite is an independent implementation for key known-answer checks.
-    db = ROOT/'data/analysis.sqlite'
-    with sqlite3.connect(db) as con:
-        con.execute('PRAGMA journal_mode=OFF')
-        con.execute('PRAGMA synchronous=OFF')
-        events[['visitorid','itemid','timestamp','day','event']].to_sql('events',con,index=False,if_exists='replace',chunksize=50000)
-        users.to_sql('first_seen',con,index=False,if_exists='replace')
-        f.to_sql('landmark_profiles',con,index=False,if_exists='replace',chunksize=50000)
-        con.execute('CREATE INDEX IF NOT EXISTS idx_events_visitor_day ON events(visitorid,day)')
-        con.execute('CREATE INDEX IF NOT EXISTS idx_first_seen_id ON first_seen(visitorid)')
-        checks=[]
-        for h in [1,7,30]:
-            result=con.execute('''SELECT COUNT(DISTINCT e.visitorid) FROM events e
-                JOIN first_seen f USING(visitorid) WHERE e.day=f.first_day+?
-                AND f.first_day+?<=?''',(h,h,end_day)).fetchone()[0]
-            expected=int(ret.loc[ret.horizon_days.eq(h),'returned_visitors'].iloc[0])
-            assert result==expected
-            checks.append({'metric':'D'+str(h)+' retained','python':expected,'sqlite':int(result),'pass':True})
-        sql_profiles=pd.read_sql_query('''SELECT segment,COUNT(*) visitors,SUM(return_30) returned,
-             SUM(purchase_next30) bought FROM landmark_profiles GROUP BY segment ORDER BY segment''',con)
-        py=profiles.sort_values('segment')
-        assert sql_profiles.visitors.tolist()==py.visitors.tolist()
-        assert sql_profiles.returned.tolist()==py.returns_30.tolist()
-        # Execute deliverable SQL files verbatim using a single-parameter table.
-        pd.DataFrame([{'end_day':end_day}]).to_sql('analysis_config',con,index=False,if_exists='replace')
+    # MySQL is an independent implementation for key known-answer checks.
+    server = _mysql_connect()
+    with server.cursor() as cur:
+        cur.execute(f"CREATE DATABASE IF NOT EXISTS `{MYSQL_DB}` CHARACTER SET utf8mb4")
+        cur.execute('SELECT VERSION()')
+        mysql_version = cur.fetchone()[0]
+    server.close()
+    con = _mysql_connect(database=MYSQL_DB)
+    with con.cursor() as cur:
+        for t in ['events', 'first_seen', 'landmark_profiles', 'analysis_config']:
+            cur.execute(f'DROP TABLE IF EXISTS `{t}`')
+        schema_sql = (ROOT/'sql'/'00_schema.sql').read_text(encoding='utf-8')
+        schema_sql = '\n'.join(ln for ln in schema_sql.splitlines() if not ln.strip().startswith('--'))
+        for stmt in schema_sql.split(';'):
+            if stmt.strip():
+                cur.execute(stmt)
+        ev = events[['visitorid', 'itemid', 'timestamp', 'day']].copy()
+        ev['event'] = events['event'].astype(str)
+        _mysql_bulk(cur, 'events', ev, ['visitorid', 'itemid', 'timestamp', 'day', 'event'])
+        _mysql_bulk(cur, 'first_seen', users, ['visitorid', 'first_day'])
+        lp_cols = ['visitorid', 'era', 'segment', 'events_7', 'return_30', 'purchase_next30',
+                   'return_no_purchase_next30', 'inactive_7', 'inactive_14', 'inactive_30']
+        _mysql_bulk(cur, 'landmark_profiles', f, lp_cols)
+        cur.execute('INSERT INTO analysis_config (end_day) VALUES (%s)', (int(end_day),))
+        checks = []
+        for h in [1, 7, 30]:
+            cur.execute('''SELECT COUNT(DISTINCT e.visitorid) FROM events e
+                JOIN first_seen f ON e.visitorid=f.visitorid WHERE e.day=f.first_day+%s
+                AND f.first_day+%s<=%s''', (h, h, int(end_day)))
+            result = cur.fetchone()[0]
+            expected = int(ret.loc[ret.horizon_days.eq(h), 'returned_visitors'].iloc[0])
+            assert result == expected
+            checks.append({'metric': 'D' + str(h) + ' retained', 'python': expected, 'mysql': int(result), 'pass': True})
+        sql_profiles = _mysql_query(cur, '''SELECT segment,COUNT(*) visitors,SUM(return_30) returned,
+             SUM(purchase_next30) bought,SUM(return_no_purchase_next30) return_no_purchase
+             FROM landmark_profiles GROUP BY segment ORDER BY segment''')
+        py = profiles.sort_values('segment')
+        assert sql_profiles.visitors.tolist() == py.visitors.tolist()
+        assert sql_profiles.returned.tolist() == py.returns_30.tolist()
+        assert sql_profiles.return_no_purchase.tolist() == py.return_no_purchase_next30.tolist()
+        # Execute deliverable SQL files verbatim (00_schema is skipped).
         for path in sorted((ROOT/'sql').glob('*.sql')):
             if path.name.startswith('00_'):
                 continue
-            table=pd.read_sql_query(path.read_text(encoding='utf-8'),con)
-            save(table,'sql_'+path.stem)
-        sql_funnel=pd.read_csv(OUT/'sql_02_ordered_item_funnel.csv')
-        assert sql_funnel.pairs.tolist()==funnel.pairs.tolist()
-        checks.append({'metric':'7d same-item funnel','python':funnel.pairs.tolist(),
-                       'sqlite':sql_funnel.pairs.tolist(),'pass':True})
+            save(_mysql_query(cur, path.read_text(encoding='utf-8')), 'sql_' + path.stem)
+        sql_funnel = pd.read_csv(OUT/'sql_02_ordered_item_funnel.csv')
+        assert sql_funnel.pairs.tolist() == funnel.pairs.tolist()
+        checks.append({'metric': '7d same-item funnel', 'python': funnel.pairs.tolist(),
+                       'mysql': sql_funnel.pairs.tolist(), 'pass': True})
+    con.close()
     # Retention & segmentation invariants include all at-risk visitors.
     assert int(profiles.visitors.sum())==len(eligible_users)==len(f)
     assert (f.inactive_7>=f.inactive_14).all() and (f.inactive_14>=f.inactive_30).all()
@@ -304,14 +513,21 @@ def main():
                 'temporal_split_first_seen_day':str(pd.to_datetime(middle_day,unit='D').date()),
                 'exact_duplicates_do_not_change_user_timestamp_pairs':True,
                 'first_source_week_excluded_from_landmarks':True,
+                'bootstrap_replicates':1000,'bootstrap_seed':SEED,'bootstrap_unit':'visitor',
+                'mysql_server_version':mysql_version,'mysql_database':MYSQL_DB,
+                'followup_exclusion':{'total_visitors':int(len(users)),
+                    'landmark_eligible':int(len(eligible_users)),
+                    'excluded':int(len(excluded)),
+                    'excluded_fraction':float(len(excluded)/len(users))},
+                'multiplicity_note':'era and threshold comparisons are exploratory; no multiplicity correction applied',
                 'elapsed_seconds':round(time.time()-start,1)}
     (OUT/'validation.json').write_text(json.dumps(validation,ensure_ascii=False,indent=2),encoding='utf-8')
-    plot_results(daily,weekly,funnel,ret,cohort_table,profiles,replication,balanced)
+    plot_results(daily,weekly,funnel,ret,cohort_table,profiles,replication,balanced,balance)
     print(json.dumps({'audit':audit,'retention':ret.to_dict('records'),
                       'segments':profiles.to_dict('records'),'validation':validation},ensure_ascii=False),flush=True)
 
 
-def plot_results(daily,weekly,funnel,ret,cohort,profiles,replication,balanced):
+def plot_results(daily,weekly,funnel,ret,cohort,profiles,replication,balanced,balance):
     plt.rcParams.update({'font.family':'Microsoft YaHei','font.size':10,
                          'axes.spines.top':False,'axes.spines.right':False,
                          'axes.unicode_minus':False,'savefig.dpi':160})
@@ -358,6 +574,32 @@ def plot_results(daily,weekly,funnel,ret,cohort,profiles,replication,balanced):
     ax.set_xticks(xx);ax.set_xticklabels(profiles.segment.map(labels));ax.yaxis.set_major_formatter(PercentFormatter(1))
     ax.set(title='沉默阈值敏感性：同一批完整随访用户',ylabel='未观察到回访的占比',ylim=(0,1.08));ax.legend(frameon=False,fontsize=9)
     fig.tight_layout();fig.savefig(ASSETS/'06_inactivity.png');plt.close(fig)
+    b=balanced[balanced.outcome.eq('return30')].sort_values('era')
+    xx=np.arange(len(b))
+    fig,ax=plt.subplots(figsize=(9,4))
+    ax.bar(xx-0.2,b.crude_gap,width=.38,label='原始差距',color=orange)
+    ax.bar(xx+0.2,b.standardized_gap,width=.38,label='标准化差距',color=teal)
+    err=np.array([b.standardized_gap-b.standardized_gap_ci_low,b.standardized_gap_ci_high-b.standardized_gap])
+    ax.errorbar(xx+0.2,b.standardized_gap,yerr=err,fmt='none',ecolor=navy,capsize=4,label='95% 自助区间')
+    for i,r in enumerate(b.itertuples()):
+        ax.text(i-.2,r.crude_gap+.001,f'{r.crude_gap*100:.2f}pp',ha='center',fontsize=9)
+        ax.text(i+.2,r.standardized_gap+.001,f'{r.standardized_gap*100:.2f}pp',ha='center',fontsize=9)
+    ax.set_xticks(xx);ax.set_xticklabels(b.era.map({'early':'前期','late':'后期'}))
+    ax.set(title='加购与回访：原始 vs 标准化差距（访客级 bootstrap 95% CI）',ylabel='随后30天回访率差距')
+    ax.yaxis.set_major_formatter(PercentFormatter(1));ax.legend(frameon=False,fontsize=9)
+    fig.tight_layout();fig.savefig(ASSETS/'07_cart_gap_ci.png');plt.close(fig)
+    cov_labels={'active_days_7':'首周活跃天数','views_7':'首周浏览次数','events_7':'首周事件数'}
+    bl=balance.assign(cov_label=balance.covariate.map(cov_labels),era_label=balance.era.map({'early':'前期','late':'后期'}))
+    bl=bl.sort_values(['era','covariate'])
+    yy=np.arange(len(bl))
+    fig,ax=plt.subplots(figsize=(9,4))
+    ax.barh(yy,bl.crude_smd,color=orange,alpha=.5,label='原始 SMD')
+    ax.scatter(bl.standardized_smd,yy,color=teal,zorder=3,label='标准化后 SMD')
+    ax.axvline(.1,color=navy,ls='--',lw=1);ax.axvline(-.1,color=navy,ls='--',lw=1)
+    ax.set_yticks(yy);ax.set_yticklabels([f'{r.era_label} · {r.cov_label}' for r in bl.itertuples()],fontsize=9)
+    ax.set_xlabel('标准化均值差 (SMD)，>|0.1| 为失衡参考');ax.legend(frameon=False,fontsize=9)
+    ax.set(title='加购组 vs 未加购组：首周协变量平衡（事件数未纳入分层，仍残留失衡）')
+    fig.tight_layout();fig.savefig(ASSETS/'08_balance.png');plt.close(fig)
 
 
 if __name__ == '__main__':

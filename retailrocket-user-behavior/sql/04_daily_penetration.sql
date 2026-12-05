@@ -1,5 +1,5 @@
 -- Behaviour penetration among observed daily active visitors, not feature exposure.
-SELECT date(day*86400,'unixepoch') date,
+SELECT DATE(FROM_UNIXTIME(day*86400)) `date`,
  COUNT(DISTINCT visitorid) active_visitors,
  COUNT(DISTINCT CASE WHEN event='addtocart' THEN visitorid END) cart_visitors,
  COUNT(DISTINCT CASE WHEN event='transaction' THEN visitorid END) purchasing_visitors,
