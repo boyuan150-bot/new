@@ -9,3 +9,8 @@ __pycache__/
 *.log
 .DS_Store
 Thumbs.db
+data/raw/*
+!data/raw/provenance.json
+*.sqlite*
+results/visitor_landmark_profiles.csv
+results/established_visitor_snapshots.csv

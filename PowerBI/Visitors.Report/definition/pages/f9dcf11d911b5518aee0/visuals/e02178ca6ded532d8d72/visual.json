@@ -1,0 +1,92 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.1.0/schema.json",
+  "name": "e02178ca6ded532d8d72",
+  "position": {
+    "x": 275,
+    "y": 20,
+    "width": 975,
+    "height": 320,
+    "z": 295,
+    "tabOrder": 295
+  },
+  "visual": {
+    "visualType": "clusteredBarChart",
+    "query": {
+      "queryState": {
+        "Category": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "首周分层"
+                    }
+                  },
+                  "Property": "首周行为"
+                }
+              },
+              "queryRef": "首周分层.首周行为"
+            }
+          ]
+        },
+        "Y": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "首周分层"
+                    }
+                  },
+                  "Property": "随后30天回访率"
+                }
+              },
+              "queryRef": "首周分层.随后30天回访率"
+            }
+          ]
+        }
+      },
+      "sortDefinition": {
+        "sort": [
+          {
+            "field": {
+              "Column": {
+                "Expression": {
+                  "SourceRef": {
+                    "Entity": "首周分层"
+                  }
+                },
+                "Property": "首周行为"
+              }
+            },
+            "direction": "Ascending"
+          }
+        ]
+      }
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'随后30天回访率'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

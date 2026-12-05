@@ -1,0 +1,92 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.1.0/schema.json",
+  "name": "68c4ae6b89115b839761",
+  "position": {
+    "x": 275,
+    "y": 365,
+    "width": 975,
+    "height": 320,
+    "z": 640,
+    "tabOrder": 640
+  },
+  "visual": {
+    "visualType": "clusteredBarChart",
+    "query": {
+      "queryState": {
+        "Category": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "首周分层"
+                    }
+                  },
+                  "Property": "首周行为"
+                }
+              },
+              "queryRef": "首周分层.首周行为"
+            }
+          ]
+        },
+        "Y": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "首周分层"
+                    }
+                  },
+                  "Property": "随后30天购买率"
+                }
+              },
+              "queryRef": "首周分层.随后30天购买率"
+            }
+          ]
+        }
+      },
+      "sortDefinition": {
+        "sort": [
+          {
+            "field": {
+              "Column": {
+                "Expression": {
+                  "SourceRef": {
+                    "Entity": "首周分层"
+                  }
+                },
+                "Property": "首周行为"
+              }
+            },
+            "direction": "Ascending"
+          }
+        ]
+      }
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'随后30天购买率'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

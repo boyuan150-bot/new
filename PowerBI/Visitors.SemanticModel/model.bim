@@ -1,0 +1,354 @@
+{
+  "name": "Visitors",
+  "compatibilityLevel": 1550,
+  "model": {
+    "culture": "zh-CN",
+    "defaultPowerBIDataSourceVersion": "powerBI_V3",
+    "tables": [
+      {
+        "name": "完整自然周",
+        "columns": [
+          {
+            "name": "周起始日",
+            "dataType": "string",
+            "sourceColumn": "周起始日",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "活跃人数",
+            "dataType": "int64",
+            "sourceColumn": "活跃人数",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "加购人数",
+            "dataType": "int64",
+            "sourceColumn": "加购人数",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "购买人数",
+            "dataType": "int64",
+            "sourceColumn": "购买人数",
+            "summarizeBy": "none"
+          }
+        ],
+        "measures": [
+          {
+            "name": "周活跃访客",
+            "expression": "SELECTEDVALUE('完整自然周'[活跃人数])",
+            "formatString": "#,0"
+          },
+          {
+            "name": "加购渗透率",
+            "expression": "DIVIDE(SUM('完整自然周'[加购人数]), SUM('完整自然周'[活跃人数]))",
+            "formatString": "0.00%"
+          },
+          {
+            "name": "购买渗透率",
+            "expression": "DIVIDE(SUM('完整自然周'[购买人数]), SUM('完整自然周'[活跃人数]))",
+            "formatString": "0.00%"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "完整自然周",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "#table(type table [周起始日=text,活跃人数=Int64.Type,加购人数=Int64.Type,购买人数=Int64.Type], {{\"2015-05-04\",72138,1953,648},\n{\"2015-05-11\",80409,2159,712},\n{\"2015-05-18\",83929,1915,607},\n{\"2015-05-25\",79192,2001,639},\n{\"2015-06-01\",79273,2037,657},\n{\"2015-06-08\",73177,1796,517},\n{\"2015-06-15\",76996,2277,722},\n{\"2015-06-22\",75970,2113,695},\n{\"2015-06-29\",75834,1927,625},\n{\"2015-07-06\",92610,2226,697},\n{\"2015-07-13\",89182,2084,651},\n{\"2015-07-20\",97609,2339,683},\n{\"2015-07-27\",82238,2230,727},\n{\"2015-08-03\",75463,1989,612},\n{\"2015-08-10\",72272,1771,482},\n{\"2015-08-17\",73804,1954,636},\n{\"2015-08-24\",74140,2074,631},\n{\"2015-08-31\",70742,1720,511},\n{\"2015-09-07\",81028,2047,638}})"
+            }
+          }
+        ]
+      },
+      {
+        "name": "同商品七天漏斗",
+        "columns": [
+          {
+            "name": "阶段",
+            "dataType": "string",
+            "sourceColumn": "阶段",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "组合数",
+            "dataType": "int64",
+            "sourceColumn": "组合数",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "入口比例",
+            "dataType": "double",
+            "sourceColumn": "入口比例",
+            "summarizeBy": "none"
+          }
+        ],
+        "measures": [
+          {
+            "name": "访客商品对数",
+            "expression": "SELECTEDVALUE('同商品七天漏斗'[组合数])",
+            "formatString": "#,0"
+          },
+          {
+            "name": "占浏览入口",
+            "expression": "SELECTEDVALUE('同商品七天漏斗'[入口比例])",
+            "formatString": "0.00%"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "同商品七天漏斗",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "#table(type table [阶段=text,组合数=Int64.Type,入口比例=number], {{\"1 浏览\",2039461,1.0},\n{\"2 加购\",43090,0.021128131403346278},\n{\"3 购买\",15507,0.007603479546801827}})"
+            }
+          }
+        ]
+      },
+      {
+        "name": "精确日留存",
+        "columns": [
+          {
+            "name": "距首次观察天数",
+            "dataType": "int64",
+            "sourceColumn": "距首次观察天数",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "可随访人数",
+            "dataType": "int64",
+            "sourceColumn": "可随访人数",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "当日回访人数",
+            "dataType": "int64",
+            "sourceColumn": "当日回访人数",
+            "summarizeBy": "none"
+          }
+        ],
+        "measures": [
+          {
+            "name": "当日留存率",
+            "expression": "DIVIDE(SUM('精确日留存'[当日回访人数]), SUM('精确日留存'[可随访人数]))",
+            "formatString": "0.00%"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "精确日留存",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "#table(type table [距首次观察天数=Int64.Type,可随访人数=Int64.Type,当日回访人数=Int64.Type], {{1,1401695,38775},\n{7,1346473,7607},\n{30,1131714,1795}})"
+            }
+          }
+        ]
+      },
+      {
+        "name": "首周分层",
+        "columns": [
+          {
+            "name": "时期",
+            "dataType": "string",
+            "sourceColumn": "时期",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "首周行为",
+            "dataType": "string",
+            "sourceColumn": "首周行为",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "人数",
+            "dataType": "int64",
+            "sourceColumn": "人数",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "回访人数",
+            "dataType": "int64",
+            "sourceColumn": "回访人数",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "购买人数",
+            "dataType": "int64",
+            "sourceColumn": "购买人数",
+            "summarizeBy": "none"
+          }
+        ],
+        "measures": [
+          {
+            "name": "随后30天回访率",
+            "expression": "DIVIDE(SUM('首周分层'[回访人数]), SUM('首周分层'[人数]))",
+            "formatString": "0.00%"
+          },
+          {
+            "name": "随后30天购买率",
+            "expression": "DIVIDE(SUM('首周分层'[购买人数]), SUM('首周分层'[人数]))",
+            "formatString": "0.00%"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "首周分层",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "#table(type table [时期=text,首周行为=text,人数=Int64.Type,回访人数=Int64.Type,购买人数=Int64.Type], {{\"前期\",\"加购未买\",9093,898,57},\n{\"前期\",\"多日或深度浏览\",37904,5907,96},\n{\"前期\",\"轻度浏览\",445176,18226,198},\n{\"前期\",\"已购买\",3852,508,79},\n{\"后期\",\"加购未买\",8860,729,47},\n{\"后期\",\"多日或深度浏览\",33828,4441,70},\n{\"后期\",\"轻度浏览\",461437,14714,156},\n{\"后期\",\"已购买\",3579,431,55}})"
+            }
+          }
+        ]
+      },
+      {
+        "name": "加购与回访",
+        "columns": [
+          {
+            "name": "时期",
+            "dataType": "string",
+            "sourceColumn": "时期",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "粗差值",
+            "dataType": "double",
+            "sourceColumn": "粗差值",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "调整后差值",
+            "dataType": "double",
+            "sourceColumn": "调整后差值",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "调整后下界",
+            "dataType": "double",
+            "sourceColumn": "调整后下界",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "调整后上界",
+            "dataType": "double",
+            "sourceColumn": "调整后上界",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "标准化风险比",
+            "dataType": "double",
+            "sourceColumn": "标准化风险比",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "风险比下界",
+            "dataType": "double",
+            "sourceColumn": "风险比下界",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "风险比上界",
+            "dataType": "double",
+            "sourceColumn": "风险比上界",
+            "summarizeBy": "none"
+          }
+        ],
+        "measures": [
+          {
+            "name": "原始差距",
+            "expression": "100 * SELECTEDVALUE('加购与回访'[粗差值])",
+            "formatString": "0.00"
+          },
+          {
+            "name": "标准化差距",
+            "expression": "100 * SELECTEDVALUE('加购与回访'[调整后差值])",
+            "formatString": "0.00"
+          },
+          {
+            "name": "标准化差距下界",
+            "expression": "100 * SELECTEDVALUE('加购与回访'[调整后下界])",
+            "formatString": "0.00"
+          },
+          {
+            "name": "标准化差距上界",
+            "expression": "100 * SELECTEDVALUE('加购与回访'[调整后上界])",
+            "formatString": "0.00"
+          },
+          {
+            "name": "标准化风险比",
+            "expression": "SELECTEDVALUE('加购与回访'[标准化风险比])",
+            "formatString": "0.00"
+          },
+          {
+            "name": "风险比下界",
+            "expression": "SELECTEDVALUE('加购与回访'[风险比下界])",
+            "formatString": "0.00"
+          },
+          {
+            "name": "风险比上界",
+            "expression": "SELECTEDVALUE('加购与回访'[风险比上界])",
+            "formatString": "0.00"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "加购与回访",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "#table(type table [时期=text,粗差值=number,调整后差值=number,调整后下界=number,调整后上界=number,标准化风险比=number,风险比下界=number,风险比上界=number], {{\"前期\",0.048800756884954305,0.009477125496149569,0.003734531804065145,0.01572893350380778,1.186955031585663,1.073339227774588,1.3114893117307087},\n{\"后期\",0.04360364548436219,0.010076311952470038,0.004835544986206633,0.015536943272597564,1.2567683798328035,1.1228318522479594,1.3970831086870694}})"
+            }
+          }
+        ]
+      },
+      {
+        "name": "沉默观察",
+        "columns": [
+          {
+            "name": "观察日",
+            "dataType": "string",
+            "sourceColumn": "观察日",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "距上次访问天数",
+            "dataType": "string",
+            "sourceColumn": "距上次访问天数",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "样本数",
+            "dataType": "int64",
+            "sourceColumn": "样本数",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "沉默人数",
+            "dataType": "int64",
+            "sourceColumn": "沉默人数",
+            "summarizeBy": "none"
+          }
+        ],
+        "measures": [
+          {
+            "name": "随后30天无回访率",
+            "expression": "DIVIDE(SUM('沉默观察'[沉默人数]), SUM('沉默观察'[样本数]))",
+            "formatString": "0.00%"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "沉默观察",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "#table(type table [观察日=text,距上次访问天数=text,样本数=Int64.Type,沉默人数=Int64.Type], {{\"2015-07-15\",\"01–02\",1609,993},\n{\"2015-07-15\",\"03–04\",903,633},\n{\"2015-07-15\",\"05–07\",2063,1575},\n{\"2015-07-15\",\"08–14\",3740,3044},\n{\"2015-08-15\",\"01–02\",1547,982},\n{\"2015-08-15\",\"03–04\",1394,1019},\n{\"2015-08-15\",\"05–07\",1504,1155},\n{\"2015-08-15\",\"08–14\",4663,3844}})"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

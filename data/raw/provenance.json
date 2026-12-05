@@ -1,0 +1,10 @@
+{
+  "dataset": "RetailRocket recommender system dataset",
+  "publisher": "Retail Rocket",
+  "download_url": "https://huggingface.co/datasets/DanielKiani/RetailRocket-Recommender-Data/resolve/8fd99d33aec35ddce7cbcf5f94d9e51f644be5ca/data/RetailRocket-Recommender-Data/data/events.csv",
+  "retrieval_note": "Public Hugging Face mirror pinned to a revision; original Kaggle API returned HTTP 404 in this environment.",
+  "source_page": "https://www.kaggle.com/datasets/retailrocket/ecommerce-dataset",
+  "sha256": "3745aa83238b1e6d44d8fda209807899f420084398f94ddf745f3cbcfecbf9e7",
+  "bytes": 94237913,
+  "checksum_note": "Computed on downloaded bytes for reproducibility; not a publisher-signed checksum."
+}
