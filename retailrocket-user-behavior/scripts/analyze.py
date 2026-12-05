@@ -462,6 +462,9 @@ def main():
     server.close()
     con = _mysql_connect(database=MYSQL_DB)
     with con.cursor() as cur:
+        # Bulk load without binlog: a large multi-row INSERT otherwise spills its
+        # binlog cache to tmpdir and can fill a small system volume.
+        cur.execute('SET SESSION sql_log_bin=0')
         for t in ['events', 'first_seen', 'landmark_profiles', 'analysis_config']:
             cur.execute(f'DROP TABLE IF EXISTS `{t}`')
         schema_sql = (ROOT/'sql'/'00_schema.sql').read_text(encoding='utf-8')
